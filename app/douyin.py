@@ -49,6 +49,15 @@ class DouyinChat:
 
         result = await self._search_result(name)
         if result is None:
+            # 页面冷启动后的第一次搜索固定返回「未搜索到相关内容」，跟搜谁无关：
+            # 同一个词首搜等 24 秒仍是空，清空重填一次立刻就能命中。这里补一次
+            # 重填，避免每次运行的第一个目标必然失败。
+            await search.click()
+            await search.fill("")
+            await search.fill(name)
+            await self.page.wait_for_timeout(3_000)
+            result = await self._search_result(name)
+        if result is None:
             raise PageOperationError("搜索不到目标好友")
         await result.click(force=True)
         await self._confirm_opened(name)
