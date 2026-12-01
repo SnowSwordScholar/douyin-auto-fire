@@ -20,8 +20,22 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-APP_DIR = Path(__file__).resolve().parent
+def _project_root() -> Path:
+    """定位项目根目录（含 run.py 的那层）。
+
+    仓库里本文件在 `app/notify_run.py`，镜像里 `COPY . /app` 之后是
+    `/app/app/notify_run.py`；但手工部署时也可能被放到 `/app/notify_run.py`。
+    所以两层都试一次，实在找不到就退回 `/app`（镜像的 WORKDIR）。
+    """
+    here = Path(__file__).resolve().parent
+    for candidate in (here, here.parent):
+        if (candidate / "run.py").is_file():
+            return candidate
+    return Path("/app")
+
+
+ROOT_DIR = _project_root()
+APP_DIR = ROOT_DIR / "app"
 
 RUN_SCRIPT = Path(os.environ.get("RUN_SCRIPT") or ROOT_DIR / "run.py")
 ARTIFACTS_DIR = Path(os.environ.get("ARTIFACTS_DIR") or ROOT_DIR / "artifacts")

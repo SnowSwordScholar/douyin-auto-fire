@@ -9,7 +9,7 @@ mkdir -p /app/artifacts /data
 if [ "$RUN_ON_START" = "true" ]; then
   echo "[docker] running task once on container start"
   cd /app
-  python notify_run.py || true
+  python -m app.notify_run || true
 fi
 
 # cron 不会把容器的环境变量传给作业（作业里只剩 HOME、LOGNAME、PATH、PWD、SHELL），
@@ -31,7 +31,7 @@ ENV_NAMES="TZ TASK_CONFIG ARTIFACTS_DIR DOUYIN_COOKIE DOUYIN_STORAGE_STATE HEADL
     value=$(printf '%s' "$value" | tr -d '\r\n')
     printf '%s=%s\n' "$name" "$value"
   done
-  printf '%s\n' "${CRON_SCHEDULE} root cd /app && /usr/local/bin/python notify_run.py >> /proc/1/fd/1 2>> /proc/1/fd/2"
+  printf '%s\n' "${CRON_SCHEDULE} root cd /app && /usr/local/bin/python -m app.notify_run >> /proc/1/fd/1 2>> /proc/1/fd/2"
 } > /etc/cron.d/douyin-auto-fire
 
 chmod 0644 /etc/cron.d/douyin-auto-fire
