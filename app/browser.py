@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,30 @@ class SearchBoxNotReadyError(RuntimeError):
 # 单轮等待窗口。这里做有限次数重试，并在需要时 reload，避免把慢渲染误判为认证失效。
 SEARCH_BOX_RETRIES = 3
 _SEARCH_RETRY_DELAY_MS = 1_500
+# 每轮固定 15 秒不够用：网络差时首屏脚本要几十秒才加载完，实测搜索框在
+# domcontentloaded 之后 28~45 秒才出现，更差时几分钟都不出现，三轮回合全部
+# 耗在窗口内，最后被误报成「搜索框未就绪」。所以首轮单独给足预算，后续轮次
+# 仍按原来的 timeout_ms 走（那时页面多半已经加载过了）。
+SEARCH_BOX_FIRST_WAIT_MS = 180_000
+
+
+def _env_positive_int(name: str, default: int) -> int:
+    """读取正整数环境变量，非法值回落到默认值而不是抛异常。"""
+    raw = os.getenv(name)
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        LOGGER.warning("%s=%r 不是整数，使用默认值 %d", name, raw, default)
+        return default
+    if value <= 0:
+        LOGGER.warning("%s=%r 不是正整数，使用默认值 %d", name, raw, default)
+        return default
+    return value
+
+
+SEARCH_BOX_FIRST_WAIT_MS = _env_positive_int("SEARCH_BOX_FIRST_WAIT_MS", SEARCH_BOX_FIRST_WAIT_MS)
 
 
 # Collects only safe, whitelisted attributes. It deliberately reads no
@@ -133,7 +158,8 @@ async def open_private_messages(page: Page, timeout_ms: int = 15_000) -> None:
     #    occasionally misses it on a cold runner. Retry a few times, reloading the
     #    page when the first round fails, before concluding anything.
     for attempt in range(1, SEARCH_BOX_RETRIES + 1):
-        matched = await _first_visible_selector(page, SEARCH_INPUTS, timeout_ms)
+        wait_ms = SEARCH_BOX_FIRST_WAIT_MS if attempt == 1 else timeout_ms
+        matched = await _first_visible_selector(page, SEARCH_INPUTS, wait_ms)
         if matched is not None:
             LOGGER.info("检测到好友搜索框: selector=%s, 第 %d 次尝试", matched, attempt)
             await page.wait_for_timeout(3_000)
