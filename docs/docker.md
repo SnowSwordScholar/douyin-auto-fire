@@ -245,6 +245,27 @@ docker compose exec douyin-auto-fire python scripts/check_webhook.py
 
 通知会包含本次任务模式、成功/失败人数和失败原因。Docker 环境下如果配置的是全局 `.env`，多账号默认都会继承同一个通知配置；如果希望不同账号使用不同通知，可以在对应账号的环境文件里单独覆盖这些变量。
 
+### Server酱³ 失败通知（只在失败时推送）
+
+上面的通用 Webhook 每次运行都会推送（成功也推）。如果只想要「失败了才告诉我」，用 Server酱³：
+
+```env
+# SendKey 以 sctp 开头，从 https://sc3.ft07.com/sendkey 获取
+SERVERCHAN3_SENDKEY=sctpXXXXXXXXtXXXXXXXXXXXX
+
+# 失败后重试（可选，默认 0 次 / 900 秒）
+RUN_RETRIES=2
+RUN_RETRY_DELAY_SECONDS=900
+```
+
+Docker 镜像里的 cron 作业通过 `notify_run.py` 启动任务：
+
+- 任务成功（退出码 0 且所有目标 success）不推送，避免每天一条噪音；
+- 失败或部分失败时，先清掉当天 `history.json` 里状态不是 `success` 的占位（否则重试会被防重复全部跳过），再按 `RUN_RETRIES` 重试，全部用完才推送；
+- 推送正文包含成功/失败人数、失败目标（已脱敏成「好友NN」）和失败原因，不含 Cookie 和 SendKey。
+
+> 顺带说明一个容易踩的坑：`/etc/cron.d` 里的文件**必须属于 root**，属主不对时 cron 会整份静默忽略——内容看着完全正确，作业却一个都不跑。entrypoint 写完 cron 文件后会强制 `chown root:root`。
+
 ---
 
 ## 7. 拉取镜像并启动
