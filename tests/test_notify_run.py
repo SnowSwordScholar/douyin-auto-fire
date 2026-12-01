@@ -76,3 +76,10 @@ def test_clear_failed_placeholders_only_drops_todays_failures(tmp_path, monkeypa
 def test_clear_failed_placeholders_is_noop_without_history(tmp_path, monkeypatch):
     monkeypatch.setattr(notify_run, "HISTORY_PATH", tmp_path / "missing.json")
     assert notify_run.clear_failed_placeholders("daily-streak", "2026-12-01") == 0
+
+def test_main_fails_fast_when_run_script_missing(tmp_path, monkeypatch):
+    pushed = []
+    monkeypatch.setattr(notify_run, "RUN_SCRIPT", tmp_path / "missing.py")
+    monkeypatch.setattr(notify_run, "push", lambda title, desp: pushed.append(title))
+    assert notify_run.main() == 2
+    assert pushed and "run.py" in pushed[0]

@@ -210,6 +210,20 @@ def run_once() -> tuple[int, dict | None]:
 
 
 def main() -> int:
+    if not RUN_SCRIPT.is_file():
+        # 路径算错时没必要重试三轮再报错，直接说清楚是配置问题。
+        log(f"找不到 {RUN_SCRIPT}，任务无法启动")
+        push(
+            "抖音续火失败：找不到 run.py",
+            "\n".join([
+                f"**RUN_SCRIPT**：{RUN_SCRIPT}",
+                f"**时间**：{time.strftime('%Y-%m-%d %H:%M:%S')}",
+                "",
+                "多半是部署时脚本放错目录或 RUN_SCRIPT 环境变量写错。",
+            ]),
+        )
+        return 2
+
     attempts = RETRIES + 1
     exit_code = 0
     result: dict | None = None
